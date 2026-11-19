@@ -1,5 +1,4 @@
 import mesop as me
-import mesop.components.text as text
 import mesop.components.box as box
 import random
 
