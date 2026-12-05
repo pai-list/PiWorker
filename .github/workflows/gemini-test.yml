@@ -24,7 +24,7 @@ jobs:
           node-version: '22.x'
 
       - name: Install dependencies
-        run: pnpm install --ignore-scripts --no-audit --no-fund --legacy-peer-deps
+        run: npm install --ignore-scripts --no-audit --no-fund --legacy-peer-deps
 
       - name: Enforce npm audit policy (fail on critical)
         run: npm audit --audit-level=critical --omit=dev || true
