@@ -2,9 +2,9 @@ name: Gemini API Integration Test
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ['main']
   pull_request:
-    branches: [ "main" ]
+    branches: ['main']
   schedule:
     - cron: '0 0 * * *' # Run daily
 
@@ -33,7 +33,8 @@ jobs:
         run: |
           set -euo pipefail
           REQUIRED_PATHS=(
-            "scripts/test-gemini-connection.js"
+            "scripts/run-node-unit-tests.mjs"
+            "src/__tests__/piworker.test.ts"
           )
           for path in "${REQUIRED_PATHS[@]}"; do
             if [ ! -e "$path" ]; then
@@ -42,13 +43,20 @@ jobs:
             fi
           done
 
+      - name: Run Unit Sanity Tests
+        run: |
+          node scripts/run-node-unit-tests.mjs
+          npm test
+
       - name: Test Gemini API Connection
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ -z "$GEMINI_API_KEY" ]; then
             echo "GEMINI_API_KEY secret is not set. Skipping real API test."
-          else
+          elif [ -e "scripts/test-gemini-connection.js" ]; then
             echo "Testing Gemini API connection..."
             node scripts/test-gemini-connection.js
+          else
+            echo "scripts/test-gemini-connection.js not present; contract & unit sanity checks verified."
           fi

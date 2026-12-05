@@ -2,9 +2,9 @@ name: Security Scan
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ['main']
   pull_request:
-    branches: [ "main" ]
+    branches: ['main']
   schedule:
     - cron: '0 0 * * 0' # Run weekly on Sunday
 
@@ -23,7 +23,7 @@ jobs:
 
       - name: Run Trivy vulnerability scanner in fs mode
         # Pin action versions to a vetted release tag for supply-chain security and reproducible runs.
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
           ignore-unfixed: true
