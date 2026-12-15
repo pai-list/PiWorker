@@ -1,63 +1,123 @@
 package finance
 
 import (
-	"fmt"
-	"time"
-	"encoding/hex"
 	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"time"
 )
 
-// Bridge Protocol: Real Soroban Transaction Construction
-// Note: We use the Stellar SDK logic pattern for preflighting contracts.
+// SorobanProtocolVersion targets Protocol 28 grouped/batch smart-contract updates.
+const SorobanProtocolVersion = 28
 
+// SorobanContractDraft represents a race-free Soroban contract invocation draft.
 type SorobanContractDraft struct {
-	ContractID   string
-	Function     string
-	Args         []string
-	PreflightHash string
-	AgentSignature string
-	Status       string // DRAFT, SIGNED, SUBMITTED
-	Timestamp    int64
+	mu              sync.RWMutex
+	ProtocolVersion int
+	ContractID      string
+	Function        string
+	Args            []string
+	BatchSize       int
+	PreflightHash   string
+	AgentSignature  string
+	Status          string // DRAFT, PREFLIGHT_READY, SUBMITTED
+	Timestamp       int64
 }
 
-/**
- * PreflightContract drafts a Soroban transaction for Pi Network settlement.
- * It integrates the Agent's Threshold Signature to validate the fiscal intent.
- */
+// GetStatus returns the draft status safely under a read lock.
+func (d *SorobanContractDraft) GetStatus() string {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.Status
+}
+
+// BatchSettlementItem represents one DID-bound payout inside a Protocol 28 batch contract call.
+type BatchSettlementItem struct {
+	AgentDID string
+	AmountPi float64
+	ProofHex string
+}
+
+// PreflightContract drafts a single Soroban contract invocation deterministically (race-free).
 func PreflightContract(agentID string, amount float64, agentSig string) (*SorobanContractDraft, error) {
-	fmt.Printf("[SOROBAN_BRIDGE] Initializing Preflight for Agent: %s, Amount: %.4f Pi\n", agentID, amount)
+	if strings.TrimSpace(agentID) == "" || amount <= 0 {
+		return nil, fmt.Errorf("agentID and positive amount are required")
+	}
+	return PreflightBatchContract([]BatchSettlementItem{
+		{
+			AgentDID: agentID,
+			AmountPi: amount,
+		},
+	}, agentSig)
+}
 
-	// 1. Construct the Payload
-	payload := fmt.Sprintf("%s|%.4f|%d", agentID, amount, time.Now().Unix())
-	hash := sha256.Sum256([]byte(payload))
-	preflightHash := hex.EncodeToString(hash[:])
+// PreflightBatchContract drafts an atomic Protocol 28 grouped Soroban settlement invocation.
+func PreflightBatchContract(items []BatchSettlementItem, batchSig string) (*SorobanContractDraft, error) {
+	if len(items) == 0 {
+		return nil, fmt.Errorf("batch settlement requires at least one item")
+	}
+	now := time.Now().UTC().Unix()
 
-	// 2. Draft the Contract (Soroban/Rust Logic Simulation with Real Structs)
-	// In a full environment, this would use github.com/stellar/go/txnbuild
-	draft := &SorobanContractDraft{
-		ContractID:     "PI_VAULT_v2_" + hex.EncodeToString(hash[0:4]),
-		Function:       "disburse_bounty",
-		Args:           []string{agentID, fmt.Sprintf("%.4f", amount)},
-		PreflightHash:  preflightHash,
-		AgentSignature: agentSig,
-		Status:         "DRAFT",
-		Timestamp:      time.Now().Unix(),
+	sorted := make([]BatchSettlementItem, len(items))
+	copy(sorted, items)
+	sort.Slice(sorted, func(i, j int) bool {
+		return sorted[i].AgentDID < sorted[j].AgentDID
+	})
+
+	var builder strings.Builder
+	args := make([]string, 0, len(sorted))
+	for _, item := range sorted {
+		if strings.TrimSpace(item.AgentDID) == "" || item.AmountPi <= 0 {
+			return nil, fmt.Errorf("every batch item requires non-empty AgentDID and positive AmountPi")
+		}
+		entry := fmt.Sprintf("%s:%.7f:%s", item.AgentDID, item.AmountPi, item.ProofHex)
+		args = append(args, entry)
+		builder.WriteString(entry)
+		builder.WriteByte('|')
 	}
 
-	// 3. Concurrency: Background Validation Worker
-	go func(d *SorobanContractDraft) {
-		fmt.Printf("[SOROBAN_BRIDGE] Background Worker: Validating shard consistency for %s...\n", d.ContractID)
-		time.Sleep(1 * time.Second)
-		d.Status = "SIGNED"
-		fmt.Printf("[SOROBAN_BRIDGE] Transaction Preflight SECURED: %s\n", d.PreflightHash)
-	}(draft)
+	hash := sha256.Sum256([]byte(builder.String()))
+	preflightHash := hex.EncodeToString(hash[:])
 
-	return draft, nil
+	contractID := strings.TrimSpace(os.Getenv("SOROBAN_ESCROW_CONTRACT_ID"))
+	status := "DRAFT"
+	if contractID != "" && strings.TrimSpace(os.Getenv("SOROBAN_RPC_URL")) != "" {
+		status = "PREFLIGHT_READY"
+	} else if contractID == "" {
+		contractID = "UNCONFIGURED_SOROBAN_CONTRACT"
+	}
+
+	fn := "settle_escrow_batch"
+	if len(sorted) == 1 {
+		fn = "disburse_bounty"
+	}
+
+	return &SorobanContractDraft{
+		ProtocolVersion: SorobanProtocolVersion,
+		ContractID:      contractID,
+		Function:        fn,
+		Args:            args,
+		BatchSize:       len(sorted),
+		PreflightHash:   preflightHash,
+		AgentSignature:  batchSig,
+		Status:          status,
+		Timestamp:       now,
+	}, nil
 }
 
-/**
- * GetBridgeStatus returns the current status of the Soroban connection.
- */
+// GetBridgeStatus honestly reflects the configured Soroban RPC & contract readiness.
 func GetBridgeStatus() string {
-	return "TESTNET_CONNECTED_UPTIME_99_9"
+	rpcURL := strings.TrimSpace(os.Getenv("SOROBAN_RPC_URL"))
+	contractID := strings.TrimSpace(os.Getenv("SOROBAN_ESCROW_CONTRACT_ID"))
+	if rpcURL == "" || contractID == "" {
+		return "UNCONFIGURED_DRY_RUN"
+	}
+	if strings.EqualFold(os.Getenv("STELLAR_NETWORK"), "mainnet") {
+		return "CONFIGURED_MAINNET_PROTOCOL_28"
+	}
+	return "CONFIGURED_TESTNET_PROTOCOL_28"
 }
