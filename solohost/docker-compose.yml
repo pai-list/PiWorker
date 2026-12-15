@@ -1,0 +1,113 @@
+# PAI Universe :: Pi Network SoloHost Distribution Template
+# Runs AuraOS + PAI-Agent-Kit Runtime + PiWorker Sovereign Go Engine locally on Pi Desktop SoloHost,
+# controlled remotely from Pi Browser with canonical AxiomID identity (did:axiom:pi:<uid>).
+
+services:
+  # 1. PiWorker Sovereign Go Execution Engine (Soroban P28 Batch Escrow & KYA Attestation)
+  piworker-engine:
+    image: ghcr.io/pai-list/piworker-muscle:latest
+    build:
+      context: ..
+      dockerfile: Dockerfile.muscle
+    container_name: pai-solohost-piworker
+    restart: unless-stopped
+    environment:
+      - PORT=8080
+      - GRPC_PORT=50051
+      - SOVEREIGN_DATA_DIR=/data
+      - SOVEREIGN_AUTH_TOKEN=${SOVEREIGN_AUTH_TOKEN:?Set SOVEREIGN_AUTH_TOKEN in Pi Desktop SoloHost config}
+      - AXIOMID_HUMAN_DID=${AXIOMID_HUMAN_DID:?Set AXIOMID_HUMAN_DID (did:axiom:pi:<uid>)}
+      - PI_API_KEY=${PI_API_KEY:-}
+      - SOROBAN_NETWORK=${SOROBAN_NETWORK:-mainnet}
+      - SOROBAN_RPC_URL=${SOROBAN_RPC_URL:-https://soroban-mainnet.stellar.org}
+      - PIVERIFY_ENDPOINT=https://piverify.axiomid.app
+    volumes:
+      - pai_worker_data:/data
+    expose:
+      - '8080'
+      - '50051'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - pai-solohost-net
+
+  # 2. PAI-Agent-Kit Sovereign Runtime & Local MCP Bridge
+  pai-agent-runtime:
+    image: ghcr.io/pai-list/pai-agent-kit:latest
+    container_name: pai-solohost-agent-kit
+    restart: unless-stopped
+    depends_on:
+      piworker-engine:
+        condition: service_healthy
+    environment:
+      - NODE_ENV=production
+      - PORT=4100
+      - SOVEREIGN_ENGINE_URL=http://piworker-engine:8080
+      - SOVEREIGN_AUTH_TOKEN=${SOVEREIGN_AUTH_TOKEN:?Set SOVEREIGN_AUTH_TOKEN in Pi Desktop SoloHost config}
+      - AXIOMID_HUMAN_DID=${AXIOMID_HUMAN_DID:?Set AXIOMID_HUMAN_DID (did:axiom:pi:<uid>)}
+      - AXIOMID_ORIGIN=${AXIOMID_ORIGIN:-https://axiomid.app}
+      - PIVERIFY_URL=https://piverify.axiomid.app
+      - PAI_MCP_URL=https://mcp.axiomid.app/mcp
+      - PI_DEVELOPERS_MCP_URL=https://developers.minepi.com/mcp
+      - AI_PROVIDER=${AI_PROVIDER:-gemini}
+      - AI_API_KEY=${AI_API_KEY:-}
+    volumes:
+      - pai_agent_memory:/var/lib/pai-memory
+    expose:
+      - '4100'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4100/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - pai-solohost-net
+
+  # 3. AuraOS Local Pi Browser Control Plane (Single SoloHost Entry Point)
+  auraos-console:
+    image: ghcr.io/pai-list/axiomid-auraos:latest
+    container_name: pai-solohost-auraos
+    restart: unless-stopped
+    depends_on:
+      piworker-engine:
+        condition: service_healthy
+      pai-agent-runtime:
+        condition: service_healthy
+    ports:
+      - '${AURAOS_PORT:-3000}:3000'
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+      - NEXT_PUBLIC_AXIOMID_MODE=solohost
+      - NEXT_PUBLIC_AXIOMID_DID=${AXIOMID_HUMAN_DID:?Set AXIOMID_HUMAN_DID (did:axiom:pi:<uid>)}
+      - NEXT_PUBLIC_PI_SANDBOX=${PI_SANDBOX:-false}
+      - NEXT_PUBLIC_PI_OAUTH_CLIENT_ID=${PI_OAUTH_CLIENT_ID:-}
+      - SOVEREIGN_ENGINE_URL=http://piworker-engine:8080
+      - PAI_AGENT_RUNTIME_URL=http://pai-agent-runtime:4100
+      - SOVEREIGN_AUTH_TOKEN=${SOVEREIGN_AUTH_TOKEN:?Set SOVEREIGN_AUTH_TOKEN in Pi Desktop SoloHost config}
+      - PIVERIFY_WORKER_URL=https://piverify.axiomid.app
+      - PAI_MCP_GATEWAY_URL=https://mcp.axiomid.app
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/api/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - pai-solohost-net
+
+networks:
+  pai-solohost-net:
+    driver: bridge
+
+volumes:
+  pai_worker_data:
+    driver: local
+  pai_agent_memory:
+    driver: local
