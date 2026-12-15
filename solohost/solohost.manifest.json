@@ -1,0 +1,28 @@
+{
+  "name": "pai-universe-solohost",
+  "displayName": "PAI Universe — Sovereign Agent OS (AuraOS + PAI-Agent-Kit + PiWorker)",
+  "version": "1.0.0",
+  "description": "Run your sovereign AI agent locally on Pi Desktop SoloHost and control it securely from Pi Browser with canonical AxiomID identity (did:axiom:pi:<uid>).",
+  "license": "MIT",
+  "homepage": "https://axiomid.app",
+  "repository": "https://github.com/pai-list/PiWorker",
+  "piDesktop": {
+    "minVersion": "0.6.2",
+    "composeFile": "docker-compose.yml",
+    "configOptionsFile": "config_options.yml",
+    "entryService": "auraos-console",
+    "entryPort": 3000,
+    "piBrowserPath": "/?solohost=1"
+  },
+  "identity": {
+    "didFormat": "did:axiom:pi:<uid>",
+    "claimUrl": "https://axiomid.app/claim",
+    "piverifyDiscovery": "https://piverify.axiomid.app/.well-known/piverify.json",
+    "kyaIssueEndpoint": "https://piverify.axiomid.app/api/v1/kya/issue"
+  },
+  "mcp": {
+    "paiGateway": "https://mcp.axiomid.app/mcp",
+    "piDevelopersOfficial": "https://developers.minepi.com/mcp"
+  },
+  "services": ["piworker-engine", "pai-agent-runtime", "auraos-console"]
+}

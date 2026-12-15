@@ -1,0 +1,84 @@
+# Pi Desktop SoloHost Operator Configuration Schema
+# Prompts the Pioneer for sovereign identity and runtime settings during one-click install.
+version: "1.0"
+settings:
+  - name: AXIOMID_HUMAN_DID
+    label: "AxiomID Human DID (did:axiom:pi:<uid>)"
+    type: string
+    required: true
+    description: "Your canonical AxiomID DID issued at https://axiomid.app/claim via Pi Browser or PiVerify."
+    placeholder: "did:axiom:pi:your-pioneer-uid"
+
+  - name: SOVEREIGN_AUTH_TOKEN
+    label: "Local Sovereign Engine Token"
+    type: password
+    required: true
+    description: "High-entropy secret protecting local API traffic between AuraOS, PAI-Agent-Kit, and PiWorker."
+
+  - name: AI_PROVIDER
+    label: "AI Model Provider (BYOK or Local Ollama)"
+    type: select
+    required: false
+    default: "gemini"
+    options:
+      - gemini
+      - openai
+      - anthropic
+      - ollama
+    description: "Choose your preferred AI provider for your local sovereign agent."
+
+  - name: AI_API_KEY
+    label: "AI Provider API Key (Optional for Ollama)"
+    type: password
+    required: false
+    description: "Your own API key (User-Pays BYOK). Leave empty when using local Ollama."
+
+  - name: PI_OAUTH_CLIENT_ID
+    label: "Pi Sign-In OAuth Client ID (Optional)"
+    type: string
+    required: false
+    description: "Optional Pi Developer Console OAuth Client ID to allow external Web2/Web3 browser sign-in."
+
+  - name: PI_API_KEY
+    label: "Pi Platform API Key (Optional)"
+    type: password
+    required: false
+    description: "Optional Pi Developer API Key for server-side Mainnet Pi escrow & payment verification."
+
+  - name: AXIOMID_ORIGIN
+    label: "AxiomID Hub Origin"
+    type: string
+    required: false
+    default: "https://axiomid.app"
+    description: "Canonical AxiomID control plane URL for KYA resolution and skill discovery."
+
+  - name: SOROBAN_NETWORK
+    label: "Soroban Protocol 28 Network"
+    type: select
+    required: false
+    default: "mainnet"
+    options:
+      - mainnet
+      - testnet
+    description: "Stellar / Pi Soroban network for Protocol 28 batch DID anchoring & escrow."
+
+  - name: SOROBAN_RPC_URL
+    label: "Soroban RPC Endpoint"
+    type: string
+    required: false
+    default: "https://soroban-mainnet.stellar.org"
+    description: "Soroban JSON-RPC endpoint for batch KYA & escrow settlement."
+
+  - name: PI_SANDBOX
+    label: "Pi SDK Sandbox Mode"
+    type: boolean
+    required: false
+    default: false
+    description: "Keep false for Pi Mainnet; set true only when testing inside sandbox.minepi.com."
+
+  - name: AURAOS_PORT
+    label: "AuraOS Local Port"
+    type: number
+    required: false
+    default: 3000
+    description: "Host port exposed by SoloHost for Pi Browser access to AuraOS."
