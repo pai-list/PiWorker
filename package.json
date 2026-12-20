@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241205.0",
-    "@secretlint/secretlint-rule-preset-recommend": "^12.2.0",
+    "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
     "@types/node": "^20",
     "husky": "^9.1.7",
     "lint-staged": "^15.2.0",
