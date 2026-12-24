@@ -2,8 +2,13 @@
 
 # Optimized by MAS-ZERO for High Performance
 echo "🔍 Running SecretLint on staged files..."
-# Only scan staged files to avoid scanning node_modules/cache
-git diff --cached --name-only | xargs npx secretlint
+# Only scan staged non-deleted files to avoid scanning node_modules/cache
+STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMR)
+if [ -n "$STAGED_FILES" ]; then
+  echo "$STAGED_FILES" | xargs npx secretlint
+else
+  echo "No added/modified files to scan."
+fi
 
 echo "🧹 Running lint-staged (formatting and linting)..."
 npx lint-staged
