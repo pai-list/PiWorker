@@ -39,7 +39,7 @@
     "follow-redirects": "^1.16.2"
   },
   "engines": {
-    "node": ">=20.x"
+    "node": ">=22.0.0"
   },
   "lint-staged": {
     "*.{js,ts,tsx,md,json}": [
